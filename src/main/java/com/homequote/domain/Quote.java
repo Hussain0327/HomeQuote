@@ -1,0 +1,195 @@
+package com.homequote.domain;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDateTime;
+import java.util.Objects;
+import java.util.UUID;
+
+/**
+ * A home insurance quote for a {@link Property} and its requested {@link Coverage}.
+ *
+ * <p>A quote starts as a {@linkplain QuoteStatus#DRAFT draft}, receives its premiums through {@link
+ * #generate}, and is then either {@linkplain #accept accepted} or {@linkplain #reject rejected}. A
+ * quote that has not been accepted or rejected expires 30 days after it was created.
+ *
+ * <p>This class is mutable and not thread-safe.
+ */
+public class Quote {
+  private final UUID id;
+  private final Property property;
+  private final Coverage coverage;
+  private final LocalDateTime createdAt;
+  private final LocalDateTime expiresAt;
+
+  private BigDecimal basePremium;
+  private BigDecimal riskMultiplier;
+  private BigDecimal annualPremium;
+  private QuoteStatus status;
+
+  /**
+   * Creates a draft quote with a random ID that expires 30 days from now.
+   *
+   * @param property the property to insure
+   * @param coverage the requested coverage
+   * @throws NullPointerException if {@code property} or {@code coverage} is null
+   */
+  public Quote(Property property, Coverage coverage) {
+    this.id = UUID.randomUUID();
+    this.property = Objects.requireNonNull(property, "Property is required");
+    this.coverage = Objects.requireNonNull(coverage, "Coverage is required");
+    this.status = QuoteStatus.DRAFT;
+    this.createdAt = LocalDateTime.now();
+    this.expiresAt = createdAt.plusDays(30);
+  }
+
+  /** Returns the unique ID of this quote. */
+  public UUID getId() {
+    return id;
+  }
+
+  /** Returns the property being insured. */
+  public Property getProperty() {
+    return property;
+  }
+
+  /** Returns the requested coverage. */
+  public Coverage getCoverage() {
+    return coverage;
+  }
+
+  /** Returns the annual premium before risk adjustment, or null if not yet generated. */
+  public BigDecimal getBasePremium() {
+    return basePremium;
+  }
+
+  /** Returns the combined risk multiplier, or null if not yet generated. */
+  public BigDecimal getRiskMultiplier() {
+    return riskMultiplier;
+  }
+
+  /** Returns the risk-adjusted annual premium, or null if not yet generated. */
+  public BigDecimal getAnnualPremium() {
+    return annualPremium;
+  }
+
+  /**
+   * Returns the current status of this quote.
+   *
+   * <p>A draft or generated quote that has passed its expiration time is reported as {@link
+   * QuoteStatus#EXPIRED}. Accepted and rejected quotes never expire.
+   */
+  public QuoteStatus getStatus() {
+    if ((status == QuoteStatus.DRAFT || status == QuoteStatus.GENERATED) && isExpired()) {
+      return QuoteStatus.EXPIRED;
+    }
+
+    return status;
+  }
+
+  /** Returns when this quote was created, in the system default time zone. */
+  public LocalDateTime getCreatedAt() {
+    return createdAt;
+  }
+
+  /** Returns when this quote expires, in the system default time zone. */
+  public LocalDateTime getExpiresAt() {
+    return expiresAt;
+  }
+
+  /**
+   * Returns one twelfth of the annual premium, rounded half up to two decimal places.
+   *
+   * @throws IllegalStateException if this quote has not been generated
+   */
+  public BigDecimal getMonthlyPremium() {
+    if (annualPremium == null) {
+      throw new IllegalStateException("Quote has not been generated");
+    }
+
+    return annualPremium.divide(BigDecimal.valueOf(12), 2, RoundingMode.HALF_UP);
+  }
+
+  /**
+   * Sets the premiums and moves this quote from draft to generated.
+   *
+   * @param basePremium the annual premium before risk adjustment; must be positive
+   * @param riskMultiplier the combined risk multiplier; must be positive
+   * @param annualPremium the risk-adjusted annual premium; must be positive
+   * @throws IllegalStateException if this quote is not a draft or has expired
+   * @throws NullPointerException if any argument is null
+   * @throws IllegalArgumentException if any argument is not positive
+   */
+  public void generate(
+      BigDecimal basePremium, BigDecimal riskMultiplier, BigDecimal annualPremium) {
+
+    if (status != QuoteStatus.DRAFT) {
+      throw new IllegalStateException("Only draft quotes can be generated");
+    }
+
+    if (isExpired()) {
+      throw new IllegalStateException("Quote has expired");
+    }
+
+    Objects.requireNonNull(basePremium, "Base premium is required");
+    Objects.requireNonNull(riskMultiplier, "Risk multiplier is required");
+    Objects.requireNonNull(annualPremium, "Annual premium is required");
+
+    if (basePremium.signum() <= 0) {
+      throw new IllegalArgumentException("Base premium must be positive");
+    }
+
+    if (riskMultiplier.signum() <= 0) {
+      throw new IllegalArgumentException("Risk multiplier must be positive");
+    }
+
+    if (annualPremium.signum() <= 0) {
+      throw new IllegalArgumentException("Annual premium must be positive");
+    }
+
+    this.basePremium = basePremium;
+    this.riskMultiplier = riskMultiplier;
+    this.annualPremium = annualPremium;
+    this.status = QuoteStatus.GENERATED;
+  }
+
+  /**
+   * Returns whether the expiration time has been reached.
+   *
+   * <p>This considers only the time, so it can return true for an accepted or rejected quote. Use
+   * {@link #getStatus} for the effective lifecycle state.
+   */
+  public boolean isExpired() {
+    return !LocalDateTime.now().isBefore(expiresAt);
+  }
+
+  private void validateGeneratedQuote() {
+    if (status != QuoteStatus.GENERATED) {
+      throw new IllegalStateException("Quote must be generated");
+    }
+
+    if (isExpired()) {
+      throw new IllegalStateException("Quote has expired");
+    }
+  }
+
+  /**
+   * Accepts this quote.
+   *
+   * @throws IllegalStateException if this quote is not in the generated state or has expired
+   */
+  public void accept() {
+    validateGeneratedQuote();
+    this.status = QuoteStatus.ACCEPTED;
+  }
+
+  /**
+   * Rejects this quote.
+   *
+   * @throws IllegalStateException if this quote is not in the generated state or has expired
+   */
+  public void reject() {
+    validateGeneratedQuote();
+    this.status = QuoteStatus.REJECTED;
+  }
+}

@@ -29,6 +29,7 @@ public class Quote {
   private BigDecimal riskMultiplier;
   private BigDecimal annualPremium;
   private QuoteStatus status;
+  private final Long version;
 
   /**
    * Creates a draft quote with a random ID that expires 30 days from now.
@@ -49,6 +50,71 @@ public class Quote {
     this.status = QuoteStatus.DRAFT;
     this.createdAt = clock.instant();
     this.expiresAt = createdAt.plus(30, ChronoUnit.DAYS);
+    this.version = null;
+  }
+
+  private Quote(
+      UUID id,
+      Property property,
+      Coverage coverage,
+      BigDecimal basePremium,
+      BigDecimal riskMultiplier,
+      BigDecimal annualPremium,
+      QuoteStatus status,
+      Instant createdAt,
+      Instant expiresAt,
+      Long version) {
+    this.id = Objects.requireNonNull(id, "ID is required");
+    this.property = Objects.requireNonNull(property, "Property is required");
+    this.coverage = Objects.requireNonNull(coverage, "Coverage is required");
+    this.clock = Clock.systemUTC();
+    this.basePremium = basePremium;
+    this.riskMultiplier = riskMultiplier;
+    this.annualPremium = annualPremium;
+    this.status = Objects.requireNonNull(status, "Status is required");
+    this.createdAt = Objects.requireNonNull(createdAt, "Created at is required");
+    this.expiresAt = Objects.requireNonNull(expiresAt, "Expires at is required");
+    this.version = version;
+  }
+
+  /**
+   * Rebuilds a quote from persisted state without re-running lifecycle validation.
+   *
+   * <p>Intended for the persistence layer only; {@code status} is the stored status, not the
+   * effective one reported by {@link #getStatus}.
+   */
+  public static Quote restore(
+      UUID id,
+      Property property,
+      Coverage coverage,
+      BigDecimal basePremium,
+      BigDecimal riskMultiplier,
+      BigDecimal annualPremium,
+      QuoteStatus status,
+      Instant createdAt,
+      Instant expiresAt,
+      Long version) {
+    return new Quote(
+        id,
+        property,
+        coverage,
+        basePremium,
+        riskMultiplier,
+        annualPremium,
+        status,
+        createdAt,
+        expiresAt,
+        version);
+  }
+
+  /** Returns the stored status, without deriving {@link QuoteStatus#EXPIRED} from the clock. */
+  public QuoteStatus getStoredStatus() {
+    return status;
+  }
+
+  /** Returns the optimistic-locking version, or null if this quote has never been persisted. */
+  public Long getVersion() {
+    return version;
   }
 
   /** Returns the unique ID of this quote. */

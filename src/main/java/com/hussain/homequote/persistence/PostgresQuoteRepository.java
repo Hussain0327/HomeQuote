@@ -2,6 +2,7 @@ package com.hussain.homequote.persistence;
 
 import com.hussain.homequote.domain.Quote;
 import com.hussain.homequote.repository.QuoteRepository;
+import java.time.Clock;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -16,9 +17,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class PostgresQuoteRepository implements QuoteRepository {
 
   private final JpaQuoteRepository repository;
+  private final Clock clock;
 
-  public PostgresQuoteRepository(JpaQuoteRepository repository) {
+  public PostgresQuoteRepository(JpaQuoteRepository repository, Clock clock) {
     this.repository = Objects.requireNonNull(repository);
+    this.clock = Objects.requireNonNull(clock);
   }
 
   @Override
@@ -27,19 +30,21 @@ public class PostgresQuoteRepository implements QuoteRepository {
     Objects.requireNonNull(quote, "Quote is required");
 
     QuoteEntity entity = QuoteMapper.toEntity(quote);
-    return QuoteMapper.toDomain(repository.saveAndFlush(entity));
+    return QuoteMapper.toDomain(repository.saveAndFlush(entity), clock);
   }
 
   @Override
   public Optional<Quote> findById(UUID id) {
     Objects.requireNonNull(id, "Quote ID is required");
 
-    return repository.findById(id).map(QuoteMapper::toDomain);
+    return repository.findById(id).map(entity -> QuoteMapper.toDomain(entity, clock));
   }
 
   @Override
   public List<Quote> findAll() {
-    return repository.findAll().stream().map(QuoteMapper::toDomain).toList();
+    return repository.findAll().stream()
+        .map(entity -> QuoteMapper.toDomain(entity, clock))
+        .toList();
   }
 
   @Override

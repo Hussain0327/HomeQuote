@@ -1,61 +1,95 @@
 # HomeQuote
 
-A home insurance quoting platform built with Java 21 and Spring Boot. HomeQuote calculates risk-adjusted insurance premiums based on property characteristics, coverage requirements, deductibles, and claims history.
+A home insurance quoting platform built with Java 21 and Spring Boot.
+HomeQuote calculates risk-adjusted premiums from property characteristics,
+coverage requirements, deductibles, and claims history, and stores quotes in
+PostgreSQL with optimistic locking.
+
+## Documentation
+
+| Document                                   | Contents                                          |
+| ------------------------------------------ | ------------------------------------------------- |
+| [Architecture](docs/ARCHITECTURE.md)       | Layers, dependency injection, transactions        |
+| [Testing](docs/TESTING.md)                 | Strategy, test inventory, database setup, CI      |
+| [Progress](docs/PROGRESS.md)               | Phase status, decisions, known issues, next steps |
 
 ## Features
 
 - Risk-based insurance premium calculations
 - Property and coverage validation
-- Quote lifecycle management
-- Automatic quote expiration after 30 days
-- Precision monetary calculations using BigDecimal
-- Immutable domain records
-- Parameterized and property-based testing
-- Automated code coverage reporting
+- Quote lifecycle management with automatic 30-day expiration
+- Precision monetary calculations using `BigDecimal`
+- PostgreSQL persistence with Spring Data JPA and Flyway migrations
+- Optimistic locking to reject conflicting concurrent updates
+- Transactional service layer with explicit not-found and lifecycle errors
+- Injectable `Clock` for deterministic time-based behavior
+- Parameterized, property-based, mock-based, and database integration tests
+- Enforced per-package coverage targets and GitHub Actions CI
 
 ## Technology Stack
 
-| Category               | Technology           |
-| ---------------------- | -------------------- |
-| Language               | Java 21              |
-| Framework              | Spring Boot 4.2.1    |
-| Build Tool             | Maven                |
-| Unit Testing           | JUnit Jupiter        |
-| Property-Based Testing | jqwik                |
-| Code Coverage          | JaCoCo               |
-| Monitoring             | Spring Boot Actuator |
+| Category               | Technology                 |
+| ---------------------- | -------------------------- |
+| Language               | Java 21                    |
+| Framework              | Spring Boot 4.2.1          |
+| Build Tool             | Maven (wrapper included)   |
+| Database               | PostgreSQL                 |
+| Persistence            | Spring Data JPA, Hibernate |
+| Migrations             | Flyway                     |
+| Unit Testing           | JUnit Jupiter, AssertJ     |
+| Mocking                | Mockito                    |
+| Property-Based Testing | jqwik                      |
+| Code Coverage          | JaCoCo                     |
+| Continuous Integration | GitHub Actions             |
+| Monitoring             | Spring Boot Actuator       |
 
 ## Architecture
 
-HomeQuote separates domain models from pricing logic, allowing business rules to be tested independently of Spring Boot.
+The domain model and pricing engine are plain Java with no Spring dependency.
+The service layer orchestrates them inside transactions, and the persistence
+layer maps domain objects to JPA entities.
+See [Architecture](docs/ARCHITECTURE.md) for details.
+
+```mermaid
+flowchart LR
+    S[QuoteService] --> E[PremiumCalculator]
+    S --> D[Quote domain]
+    S --> R[QuoteRepository]
+    R -.implemented by.-> P[PostgresQuoteRepository]
+    P --> M[QuoteMapper]
+    P --> J[JpaQuoteRepository]
+    J --> DB[(PostgreSQL)]
+```
 
 ### Project Structure
 
 ```text
-homequote/
+HomeQuote/
+├── .github/workflows/ci.yml
+├── docs/
+│   ├── ARCHITECTURE.md
+│   ├── PROGRESS.md
+│   └── TESTING.md
 ├── src/
 │   ├── main/
 │   │   ├── java/com/hussain/homequote/
 │   │   │   ├── HomequoteApplication.java
-│   │   │   ├── domain/
-│   │   │   │   ├── ConstructionType.java
-│   │   │   │   ├── Coverage.java
-│   │   │   │   ├── Property.java
-│   │   │   │   ├── Quote.java
-│   │   │   │   └── QuoteStatus.java
-│   │   │   └── engine/
-│   │   │       ├── PremiumCalculator.java
-│   │   │       └── RiskFactor.java
+│   │   │   ├── config/        ClockConfig
+│   │   │   ├── domain/        ConstructionType, Coverage, Property, Quote, QuoteStatus
+│   │   │   ├── engine/        PremiumCalculator, RiskFactor
+│   │   │   ├── exception/     QuoteNotFoundException
+│   │   │   ├── persistence/   JpaQuoteRepository, PostgresQuoteRepository,
+│   │   │   │                  QuoteEntity, QuoteMapper
+│   │   │   ├── repository/    QuoteRepository
+│   │   │   └── service/       QuoteService
 │   │   └── resources/
-│   │       └── application.yaml
+│   │       ├── application.yaml
+│   │       └── db/migration/V1__create_quotes_table.sql
 │   └── test/
-│       └── java/com/hussain/homequote/
-│           ├── domain/
-│           └── engine/
-├── .mvn/
-├── .gitignore
+│       ├── java/com/hussain/homequote/
+│       │   ├── domain/  engine/  persistence/  service/  testsupport/
+│       └── resources/application-test.yml
 ├── mvnw
-├── mvnw.cmd
 ├── pom.xml
 └── README.md
 ```
@@ -99,9 +133,13 @@ stateDiagram-v2
 - Roof age cannot exceed property age.
 - Previous claims must be between 0 and 100.
 
+`EXPIRED` is derived from the clock and never stored.
+The database keeps the underlying `DRAFT` or `GENERATED` status.
+
 ## Pricing Engine
 
-The pricing engine calculates premiums using a base rate and multiplicative risk adjustments.
+The pricing engine calculates premiums using a base rate and multiplicative
+risk adjustments.
 
 ### Base Premium
 
@@ -141,7 +179,9 @@ Annual Premium = Base Premium × Total Risk Multiplier
 Monthly Premium = Annual Premium / 12
 ```
 
-Monetary calculations use BigDecimal with HALF_UP rounding to two decimal places. Intermediate risk multipliers retain their precision.
+Monetary calculations use `BigDecimal` with HALF_UP rounding to two decimal
+places.
+Intermediate risk multipliers retain their precision.
 
 ### Example Calculation
 
@@ -167,6 +207,7 @@ Monetary calculations use BigDecimal with HALF_UP rounding to two decimal places
 ### Prerequisites
 
 - Java 21
+- PostgreSQL 15 or later, running locally (for example, Postgres.app)
 - Git
 
 The Maven Wrapper is included in the repository.
@@ -178,10 +219,31 @@ git clone https://github.com/Hussain0327/HomeQuote.git
 cd HomeQuote
 ```
 
+### Create the Databases
+
+```bash
+createdb homequote        # application database
+createdb homequote_test   # isolated database for integration tests
+```
+
+Flyway creates the schema in each database on startup.
+
+### Configure the Connection
+
+The defaults in `application.yaml` connect to `127.0.0.1:5432`.
+Override them with environment variables when needed.
+
+| Variable      | Default                                             |
+| ------------- | --------------------------------------------------- |
+| `DB_URL`      | `jdbc:postgresql://127.0.0.1:5432/homequote`        |
+| `DB_USERNAME` | `hussain`                                           |
+| `DB_PASSWORD` | empty                                               |
+| `TEST_DB_URL` | `jdbc:postgresql://127.0.0.1:5432/homequote_test`   |
+
 ### Build the Application
 
 ```bash
-./mvnw clean install
+./mvnw clean verify
 ```
 
 ### Run the Application
@@ -190,11 +252,7 @@ cd HomeQuote
 ./mvnw spring-boot:run
 ```
 
-The application runs on the default Spring Boot port:
-
-```text
-http://localhost:8080
-```
+The application runs on `http://localhost:8080`.
 
 ### Health Check
 
@@ -212,14 +270,18 @@ Expected response:
 
 ## Testing
 
-HomeQuote combines deterministic unit tests, parameterized tests, and randomized property-based testing.
+HomeQuote combines deterministic unit tests, parameterized tests, randomized
+property-based tests, Mockito unit tests, and PostgreSQL integration tests.
+See [Testing](docs/TESTING.md) for the full inventory.
 
-| Tool                      | Purpose                                           |
-| ------------------------- | ------------------------------------------------- |
-| JUnit Jupiter             | Unit testing and assertions                       |
-| JUnit Parameterized Tests | Boundary and edge-case validation                 |
-| jqwik                     | Randomized input generation and invariant testing |
-| JaCoCo                    | Instruction, line, method, and branch coverage    |
+| Tool                      | Purpose                                               |
+| ------------------------- | ----------------------------------------------------- |
+| JUnit Parameterized Tests | Deterministic scenarios and boundary conditions       |
+| jqwik                     | Randomized input generation and invariant testing     |
+| Mockito                   | Isolating the service from the database               |
+| PostgreSQL integration    | CRUD, transactions, rollback, and optimistic locking  |
+| JaCoCo                    | Per-package line and branch coverage targets          |
+| GitHub Actions            | Runs `./mvnw verify` on every push and pull request   |
 
 ### Run All Tests
 
@@ -227,29 +289,22 @@ HomeQuote combines deterministic unit tests, parameterized tests, and randomized
 ./mvnw test
 ```
 
+Integration tests need the `homequote_test` database.
+
 ### Run a Specific Test Class
 
 ```bash
-./mvnw test -Dtest=PropertyTest
+./mvnw test -Dtest=QuoteServiceIntegrationTest
 ```
 
-### Generate Coverage Report
+### Coverage Report and Checks
 
 ```bash
 ./mvnw clean verify
-```
-
-The coverage report is generated at:
-
-```text
-target/site/jacoco/index.html
-```
-
-Open the report on macOS:
-
-```bash
 open target/site/jacoco/index.html
 ```
+
+The build fails if a package falls below its coverage target.
 
 ## Roadmap
 
@@ -265,9 +320,9 @@ open target/site/jacoco/index.html
 
 ### Backend Engineering
 
-- [ ] Repository interfaces
+- [x] Repository interfaces
 - [ ] In-memory persistence
-- [ ] Service layer
+- [x] Service layer
 - [ ] REST API endpoints
 - [ ] Request and response DTOs
 - [ ] Global exception handling
@@ -275,11 +330,12 @@ open target/site/jacoco/index.html
 
 ### Database and Security
 
-- [ ] PostgreSQL integration
-- [ ] Spring Data JPA
-- [ ] Flyway database migrations
-- [ ] Transaction management
-- [ ] Database indexing
+- [x] PostgreSQL integration
+- [x] Spring Data JPA
+- [x] Flyway database migrations
+- [x] Transaction management
+- [x] Database indexing
+- [x] Optimistic locking
 - [ ] Spring Security
 - [ ] Authentication and authorization
 - [ ] Quote ownership enforcement
@@ -299,18 +355,23 @@ open target/site/jacoco/index.html
 
 - [ ] Docker containerization
 - [ ] Docker Compose
-- [ ] GitHub Actions CI/CD
-- [ ] Testcontainers integration testing
+- [x] GitHub Actions CI
+- [ ] Continuous deployment
+- [x] PostgreSQL integration testing (native, no Docker)
+- [x] Enforced coverage thresholds
 - [ ] Structured logging
 - [ ] Metrics and observability
 - [ ] Cloud deployment
 
 ## Disclaimer
 
-HomeQuote is an educational software engineering project. All pricing formulas, risk multipliers, and underwriting rules are illustrative and have not been actuarially validated.
+HomeQuote is an educational software engineering project.
+All pricing formulas, risk multipliers, and underwriting rules are illustrative
+and have not been actuarially validated.
 
 ## Author
 
 **Raja Hussain**
 
-[GitHub](https://github.com/Hussain0327) | [LinkedIn](https://www.linkedin.com/in/raja-hussain/)
+[GitHub](https://github.com/Hussain0327) |
+[LinkedIn](https://www.linkedin.com/in/raja-hussain/)

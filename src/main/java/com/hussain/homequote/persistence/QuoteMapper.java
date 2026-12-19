@@ -3,6 +3,7 @@ package com.hussain.homequote.persistence;
 import com.hussain.homequote.domain.Coverage;
 import com.hussain.homequote.domain.Property;
 import com.hussain.homequote.domain.Quote;
+import java.time.Clock;
 import java.util.Objects;
 
 final class QuoteMapper {
@@ -35,7 +36,7 @@ final class QuoteMapper {
         quote.getVersion());
   }
 
-  static Quote toDomain(QuoteEntity entity) {
+  static Quote toDomain(QuoteEntity entity, Clock clock) {
     Objects.requireNonNull(entity, "Quote entity is required");
 
     Property property =
@@ -60,6 +61,7 @@ final class QuoteMapper {
         entity.getStatus(),
         entity.getCreatedAt(),
         entity.getExpiresAt(),
-        entity.getVersion());
+        entity.getVersion(),
+        clock);
   }
 }

@@ -63,11 +63,12 @@ public class Quote {
       QuoteStatus status,
       Instant createdAt,
       Instant expiresAt,
-      Long version) {
+      Long version,
+      Clock clock) {
     this.id = Objects.requireNonNull(id, "ID is required");
     this.property = Objects.requireNonNull(property, "Property is required");
     this.coverage = Objects.requireNonNull(coverage, "Coverage is required");
-    this.clock = Clock.systemUTC();
+    this.clock = Objects.requireNonNull(clock, "Clock is required");
     this.basePremium = basePremium;
     this.riskMultiplier = riskMultiplier;
     this.annualPremium = annualPremium;
@@ -93,7 +94,8 @@ public class Quote {
       QuoteStatus status,
       Instant createdAt,
       Instant expiresAt,
-      Long version) {
+      Long version,
+      Clock clock) {
     return new Quote(
         id,
         property,
@@ -104,7 +106,8 @@ public class Quote {
         status,
         createdAt,
         expiresAt,
-        version);
+        version,
+        clock);
   }
 
   /** Returns the stored status, without deriving {@link QuoteStatus#EXPIRED} from the clock. */

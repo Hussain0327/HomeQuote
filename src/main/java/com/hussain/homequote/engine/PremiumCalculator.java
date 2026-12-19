@@ -6,7 +6,9 @@ import com.hussain.homequote.domain.Property;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Objects;
+import org.springframework.stereotype.Component;
 
+@Component
 public class PremiumCalculator {
   private static final BigDecimal BASE_RATE = new BigDecimal("0.005");
   private static final BigDecimal HIGH_DEDUCTIBLE = new BigDecimal("2500");

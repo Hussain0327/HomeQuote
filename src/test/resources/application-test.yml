@@ -1,0 +1,7 @@
+# Integration tests run against an isolated database, migrated by Flyway on startup.
+spring:
+  datasource:
+    url: ${TEST_DB_URL:jdbc:postgresql://127.0.0.1:5432/homequote_test}
+    hikari:
+      maximum-pool-size: 4
+      minimum-idle: 1

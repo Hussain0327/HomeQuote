@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DB_USERNAME: homequote
+      DB_PASSWORD: homequote
+      TEST_DB_URL: jdbc:postgresql://127.0.0.1:5432/homequote_test
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      # Native PostgreSQL that ships with the Ubuntu runner, no service container.
+      - name: Start PostgreSQL
+        run: |
+          sudo systemctl start postgresql.service
+          sudo -u postgres psql -c "CREATE USER $DB_USERNAME WITH PASSWORD '$DB_PASSWORD';"
+          sudo -u postgres createdb --owner="$DB_USERNAME" homequote_test
+
+      - name: Build, test and check coverage
+        run: ./mvnw --batch-mode verify
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: jacoco-report
+          path: target/site/jacoco/
+          if-no-files-found: ignore

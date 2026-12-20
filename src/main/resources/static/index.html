@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>HomeQuote</title>
+    <link rel="stylesheet" href="/styles.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+
+  <body>
+    <header>
+      <h1>HomeQuote</h1>
+      <p>Home Insurance Quoting Platform</p>
+    </header>
+
+    <main>
+      <section>
+        <button type="button" id="sample-btn">Fill Sample Data</button>
+        <button type="reset">Reset</button>
+        <button type="submit">Generate Quote</button>
+
+        <h2>Create Quote</h2>
+
+        <form id="quote-form">
+          <div class="field">
+            <label for="propertyValue">Property Value ($)</label>
+            <input
+              type="number"
+              id="propertyValue"
+              name="propertyValue"
+              min="0.01"
+              step="0.01"
+              placeholder="500000"
+              required
+            />
+          </div>
+
+          <div class="field">
+            <label for="yearBuilt">Year Built</label>
+            <input
+              type="number"
+              id="yearBuilt"
+              name="yearBuilt"
+              min="1"
+              placeholder="1996"
+              required
+            />
+          </div>
+
+          <div class="field">
+            <label for="squareFootage">Square Footage</label>
+            <input
+              type="number"
+              id="squareFootage"
+              name="squareFootage"
+              min="1"
+              placeholder="2500"
+              required
+            />
+          </div>
+
+          <div class="field">
+            <label for="zipCode">ZIP Code</label>
+            <input
+              type="text"
+              id="zipCode"
+              name="zipCode"
+              pattern="[0-9]{5}"
+              maxlength="5"
+              inputmode="numeric"
+              placeholder="07069"
+              required
+            />
+          </div>
+
+          <div class="field">
+            <label for="constructionType">Construction Type</label>
+            <select id="constructionType" name="constructionType" required>
+              <option value="">Select construction type</option>
+              <option value="WOOD">Wood</option>
+              <option value="BRICK">Brick</option>
+              <option value="CONCRETE">Concrete</option>
+              <option value="STEEL">Steel</option>
+              <option value="MASONRY">Masonry</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="roofAge">Roof Age (Years)</label>
+            <input
+              type="number"
+              id="roofAge"
+              name="roofAge"
+              min="0"
+              placeholder="10"
+              required
+            />
+          </div>
+
+          <div class="field">
+            <label for="previousClaims">Previous Claims</label>
+            <input
+              type="number"
+              id="previousClaims"
+              name="previousClaims"
+              min="0"
+              max="100"
+              placeholder="1"
+              required
+            />
+          </div>
+
+          <div class="field">
+            <label for="coverageAmount">Coverage Amount ($)</label>
+            <input
+              type="number"
+              id="coverageAmount"
+              name="coverageAmount"
+              min="1"
+              step="0.01"
+              placeholder="300000"
+              required
+            />
+          </div>
+
+          <div class="field">
+            <label for="deductible">Deductible ($)</label>
+            <input
+              type="number"
+              id="deductible"
+              name="deductible"
+              min="0"
+              step="0.01"
+              placeholder="2500"
+              required
+            />
+          </div>
+
+          <button type="submit">Generate Quote</button>
+        </form>
+      </section>
+
+      <section>
+        <h2>Existing Quotes</h2>
+
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Property Value</th>
+              <th>Annual Premium</th>
+              <th>Monthly Premium</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+
+          <tbody id="quotes-table"></tbody>
+        </table>
+      </section>
+    </main>
+  </body>
+</html>

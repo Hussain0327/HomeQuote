@@ -1,0 +1,11 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "rootDir": "src/main/typescript",
+    "outDir": "src/main/resources/static",
+    "strict": true,
+    "noEmitOnError": true
+  },
+  "include": ["src/main/typescript/**/*.ts"]
+}

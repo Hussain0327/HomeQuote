@@ -23,9 +23,4 @@ public enum QuoteStatus {
       case DRAFT, GENERATED -> false;
     };
   }
-
-  @Override
-  public String toString() {
-    return displayName;
-  }
 }

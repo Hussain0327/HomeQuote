@@ -1,0 +1,27 @@
+{
+  "name": "homequote",
+  "version": "1.0.0",
+  "description": "A home insurance quoting platform built with Java 21 and Spring Boot. HomeQuote calculates risk-adjusted premiums from property characteristics, coverage requirements, deductibles, and claims history, and stores quotes in PostgreSQL with optimistic locking.",
+  "main": "index.js",
+  "directories": {
+    "doc": "docs"
+  },
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Hussain0327/HomeQuote.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/Hussain0327/HomeQuote/issues"
+  },
+  "homepage": "https://github.com/Hussain0327/HomeQuote#readme",
+  "devDependencies": {
+    "typescript": "^7.1.2"
+  }
+}

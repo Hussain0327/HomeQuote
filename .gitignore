@@ -25,6 +25,23 @@ application-local.yml
 application-local.yaml
 application-secrets.*
 
+# Node.js and npm
+node_modules/
+.npm/
+.npm-cache/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# TypeScript
+*.tsbuildinfo
+*.js.map
+*.d.ts.map
+dist/
+build/
+.cache/
+
 # Environment and secrets
 .env
 .env.*
@@ -36,7 +53,6 @@ application-secrets.*
 *.keystore
 
 # Testing and coverage
-.jqwik-database
 .jqwik-database*
 *.exec
 coverage/

@@ -8,10 +8,12 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+
     env:
       DB_USERNAME: homequote
       DB_PASSWORD: homequote
       TEST_DB_URL: jdbc:postgresql://127.0.0.1:5432/homequote_test
+      MVNW_VERBOSE: "true"
 
     steps:
       - uses: actions/checkout@v7
@@ -22,7 +24,19 @@ jobs:
           java-version: "21"
           cache: maven
 
-      # Native PostgreSQL that ships with the Ubuntu runner, no service container.
+      - name: Diagnose Maven download
+        continue-on-error: true
+        run: |
+          curl -IL https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.10.3/apache-maven-3.10.3-bin.zip
+
+      - name: Initialize Maven Wrapper
+        run: |
+          for attempt in 1 2 3; do
+            ./mvnw --version && exit 0
+            sleep 5
+          done
+          exit 1
+
       - name: Start PostgreSQL
         run: |
           sudo systemctl start postgresql.service

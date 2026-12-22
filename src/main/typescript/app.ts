@@ -34,36 +34,99 @@ interface QuoteResponse {
 
 const API_URL = "/api/quotes";
 
-const form = document.querySelector<HTMLFormElement>("#quote-form")!;
-const table = document.querySelector<HTMLTableSectionElement>("#quotes-table")!;
+const form = getElement("#quote-form", HTMLFormElement);
+const formMessage = getElement("#form-message", HTMLElement);
+const constructionType = getElement("#constructionType", HTMLSelectElement);
+const houseWall = getElement("#house-wall", SVGElement);
+const estimateDetails = getElement("#estimate-details", HTMLElement);
+const table = getElement("#quotes-table", HTMLTableSectionElement);
+const listMessage = getElement("#list-message", HTMLElement);
+const emptyEstimate = [...estimateDetails.childNodes];
 
-async function loadQuotes(): Promise<void> {
-  const response = await fetch(API_URL);
+function getElement<T extends Element>(selector: string, type: new () => T): T {
+  const element = document.querySelector(selector);
 
-  if (!response.ok) {
-    throw new Error("Failed to load quotes");
+  if (!(element instanceof type)) {
+    throw new Error(`Missing element: ${selector}`);
   }
 
-  const quotes: QuoteResponse[] = await response.json();
+  return element;
+}
 
-  renderQuotes(quotes);
+/** Reloads the table. A failure is shown above it, since the quotes themselves are safe. */
+async function loadQuotes(): Promise<void> {
+  try {
+    const response = await fetch(API_URL);
+
+    if (!response.ok) {
+      throw new Error(await errorDetail(response));
+    }
+
+    renderQuotes(await response.json());
+    listMessage.textContent = "";
+  } catch (error) {
+    listMessage.textContent = `Saved quotes could not be refreshed. ${errorText(error)}`;
+  }
+}
+
+async function errorDetail(response: Response): Promise<string> {
+  const problem: { detail?: string } = await response.json().catch(() => ({}));
+
+  return problem.detail ?? "Try again in a moment.";
+}
+
+function errorText(error: unknown): string {
+  // fetch rejects with a TypeError when the server cannot be reached.
+  if (error instanceof TypeError) return "Check that the server is running.";
+
+  return error instanceof Error ? error.message : "Try again in a moment.";
 }
 
 function renderQuotes(quotes: QuoteResponse[]): void {
   table.replaceChildren();
 
+  if (quotes.length === 0) {
+    const cell = table.insertRow().insertCell();
+    cell.colSpan = 6;
+    cell.className = "empty";
+    cell.textContent = "No quotes yet. Generate one and it will be saved here.";
+  }
+
   for (const quote of quotes) {
     const row = table.insertRow();
+    const { property } = quote;
 
-    row.insertCell().textContent = quote.id.slice(0, 8);
-    row.insertCell().textContent = formatMoney(quote.property.propertyValue);
-    row.insertCell().textContent = formatMoney(quote.annualPremium);
-    row.insertCell().textContent = formatMoney(quote.monthlyPremium);
+    const detail = createText(
+      "span",
+      `Built ${property.yearBuilt}, ZIP ${property.zipCode}`,
+      "home-detail",
+    );
+    row
+      .insertCell()
+      .append(
+        `${sentenceCase(property.constructionType)}, ${property.squareFootage.toLocaleString("en-US")} sq ft`,
+        detail,
+      );
 
-    const status = document.createElement("span");
-    status.className = `status ${quote.status.toLowerCase()}`;
-    status.textContent = quote.status;
-    row.insertCell().append(status);
+    for (const amount of [
+      property.propertyValue,
+      quote.annualPremium,
+      quote.monthlyPremium,
+    ]) {
+      const cell = row.insertCell();
+      cell.className = "amount";
+      cell.textContent = formatMoney(amount);
+    }
+
+    row
+      .insertCell()
+      .append(
+        createText(
+          "span",
+          sentenceCase(quote.status),
+          `status ${quote.status.toLowerCase()}`,
+        ),
+      );
 
     const actions = row.insertCell();
 
@@ -78,6 +141,53 @@ function renderQuotes(quotes: QuoteResponse[]): void {
   }
 }
 
+function renderEstimate(quote: QuoteResponse): void {
+  const breakdown = document.createElement("dl");
+  breakdown.className = "breakdown";
+
+  for (const [term, value] of [
+    ["Base premium", formatMoney(quote.basePremium)],
+    ["Risk multiplier", `× ${quote.riskMultiplier}`],
+    [
+      "Valid until",
+      new Date(quote.expiresAt).toLocaleDateString("en-US", {
+        dateStyle: "medium",
+      }),
+    ],
+  ]) {
+    const line = document.createElement("div");
+    line.append(createText("dt", term), createText("dd", value));
+    breakdown.append(line);
+  }
+
+  estimateDetails.replaceChildren(
+    createText("p", `${formatMoney(quote.annualPremium)} a year`, "premium"),
+    createText(
+      "p",
+      `${formatMoney(quote.monthlyPremium)} a month`,
+      "premium-monthly",
+    ),
+    breakdown,
+  );
+}
+
+function updateHouse(): void {
+  const material = constructionType.value;
+  houseWall.setAttribute("fill", material ? `url(#${material})` : "#fff");
+}
+
+function createText(tag: string, text: string, className = ""): HTMLElement {
+  const element = document.createElement(tag);
+  element.textContent = text;
+  element.className = className;
+
+  return element;
+}
+
+function sentenceCase(constant: string): string {
+  return constant.charAt(0) + constant.slice(1).toLowerCase();
+}
+
 function formatMoney(amount: number): string {
   return amount.toLocaleString("en-US", {
     style: "currency",
@@ -85,7 +195,7 @@ function formatMoney(amount: number): string {
   });
 }
 
-loadQuotes().catch(console.error);
+void loadQuotes();
 
 async function createQuote(request: QuoteRequest): Promise<QuoteResponse> {
   const response = await fetch(API_URL, {
@@ -97,8 +207,7 @@ async function createQuote(request: QuoteRequest): Promise<QuoteResponse> {
   });
 
   if (!response.ok) {
-    const error = await response.json();
-    throw new Error(error.detail ?? "Failed to create quote");
+    throw new Error(await errorDetail(response));
   }
 
   return response.json();
@@ -121,14 +230,24 @@ form.addEventListener("submit", async (event) => {
     deductible: Number(data.get("deductible")),
   };
 
+  formMessage.textContent = "";
+
   try {
-    await createQuote(request);
-    form.reset();
+    renderEstimate(await createQuote(request));
     await loadQuotes();
   } catch (error) {
-    alert(error instanceof Error ? error.message : "Something went wrong");
+    formMessage.textContent = `The quote was not created. ${errorText(error)}`;
   }
 });
+
+form.addEventListener("reset", () => {
+  formMessage.textContent = "";
+  estimateDetails.replaceChildren(...emptyEstimate);
+  // The fields are cleared only after this event has been dispatched.
+  setTimeout(updateHouse);
+});
+
+constructionType.addEventListener("change", updateHouse);
 
 async function acceptQuote(id: string): Promise<void> {
   await updateQuote(`${API_URL}/${id}/accept`, "POST");
@@ -151,8 +270,7 @@ async function updateQuote(
   const response = await fetch(url, { method });
 
   if (!response.ok) {
-    const error = await response.json();
-    throw new Error(error.detail ?? "Operation failed");
+    throw new Error(await errorDetail(response));
   }
 
   await loadQuotes();
@@ -174,7 +292,7 @@ function createButton(
     try {
       await action();
     } catch (error) {
-      alert(error instanceof Error ? error.message : "Operation failed");
+      listMessage.textContent = `The quote was not changed. ${errorText(error)}`;
     } finally {
       button.disabled = false;
     }
@@ -183,7 +301,7 @@ function createButton(
   return button;
 }
 
-const sampleButton = document.querySelector<HTMLButtonElement>("#sample-btn")!;
+const sampleButton = getElement("#sample-btn", HTMLButtonElement);
 
 sampleButton.addEventListener("click", () => {
   const sample: QuoteRequest = {
@@ -208,4 +326,6 @@ sampleButton.addEventListener("click", () => {
       field.value = String(value);
     }
   }
+
+  updateHouse();
 });

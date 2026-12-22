@@ -1,27 +1,71 @@
 "use strict";
 const API_URL = "/api/quotes";
-const form = document.querySelector("#quote-form");
-const table = document.querySelector("#quotes-table");
-async function loadQuotes() {
-    const response = await fetch(API_URL);
-    if (!response.ok) {
-        throw new Error("Failed to load quotes");
+const form = getElement("#quote-form", HTMLFormElement);
+const formMessage = getElement("#form-message", HTMLElement);
+const constructionType = getElement("#constructionType", HTMLSelectElement);
+const houseWall = getElement("#house-wall", SVGElement);
+const estimateDetails = getElement("#estimate-details", HTMLElement);
+const table = getElement("#quotes-table", HTMLTableSectionElement);
+const listMessage = getElement("#list-message", HTMLElement);
+const emptyEstimate = [...estimateDetails.childNodes];
+function getElement(selector, type) {
+    const element = document.querySelector(selector);
+    if (!(element instanceof type)) {
+        throw new Error(`Missing element: ${selector}`);
     }
-    const quotes = await response.json();
-    renderQuotes(quotes);
+    return element;
+}
+/** Reloads the table. A failure is shown above it, since the quotes themselves are safe. */
+async function loadQuotes() {
+    try {
+        const response = await fetch(API_URL);
+        if (!response.ok) {
+            throw new Error(await errorDetail(response));
+        }
+        renderQuotes(await response.json());
+        listMessage.textContent = "";
+    }
+    catch (error) {
+        listMessage.textContent = `Saved quotes could not be refreshed. ${errorText(error)}`;
+    }
+}
+async function errorDetail(response) {
+    const problem = await response.json().catch(() => ({}));
+    return problem.detail ?? "Try again in a moment.";
+}
+function errorText(error) {
+    // fetch rejects with a TypeError when the server cannot be reached.
+    if (error instanceof TypeError)
+        return "Check that the server is running.";
+    return error instanceof Error ? error.message : "Try again in a moment.";
 }
 function renderQuotes(quotes) {
     table.replaceChildren();
+    if (quotes.length === 0) {
+        const cell = table.insertRow().insertCell();
+        cell.colSpan = 6;
+        cell.className = "empty";
+        cell.textContent = "No quotes yet. Generate one and it will be saved here.";
+    }
     for (const quote of quotes) {
         const row = table.insertRow();
-        row.insertCell().textContent = quote.id.slice(0, 8);
-        row.insertCell().textContent = formatMoney(quote.property.propertyValue);
-        row.insertCell().textContent = formatMoney(quote.annualPremium);
-        row.insertCell().textContent = formatMoney(quote.monthlyPremium);
-        const status = document.createElement("span");
-        status.className = `status ${quote.status.toLowerCase()}`;
-        status.textContent = quote.status;
-        row.insertCell().append(status);
+        const { property } = quote;
+        const detail = createText("span", `Built ${property.yearBuilt}, ZIP ${property.zipCode}`, "home-detail");
+        row
+            .insertCell()
+            .append(`${sentenceCase(property.constructionType)}, ${property.squareFootage.toLocaleString("en-US")} sq ft`, detail);
+        for (const amount of [
+            property.propertyValue,
+            quote.annualPremium,
+            quote.monthlyPremium,
+        ]) {
+            const cell = row.insertCell();
+            cell.className = "amount";
+            cell.textContent = formatMoney(amount);
+        }
+        row
+            .insertCell()
+            .append(createText("span", sentenceCase(quote.status), `status ${quote.status.toLowerCase()}`));
         const actions = row.insertCell();
         if (quote.status === "GENERATED") {
             actions.append(createButton("Accept", () => acceptQuote(quote.id)), createButton("Reject", () => rejectQuote(quote.id)));
@@ -29,13 +73,45 @@ function renderQuotes(quotes) {
         actions.append(createButton("Delete", () => deleteQuote(quote.id)));
     }
 }
+function renderEstimate(quote) {
+    const breakdown = document.createElement("dl");
+    breakdown.className = "breakdown";
+    for (const [term, value] of [
+        ["Base premium", formatMoney(quote.basePremium)],
+        ["Risk multiplier", `× ${quote.riskMultiplier}`],
+        [
+            "Valid until",
+            new Date(quote.expiresAt).toLocaleDateString("en-US", {
+                dateStyle: "medium",
+            }),
+        ],
+    ]) {
+        const line = document.createElement("div");
+        line.append(createText("dt", term), createText("dd", value));
+        breakdown.append(line);
+    }
+    estimateDetails.replaceChildren(createText("p", `${formatMoney(quote.annualPremium)} a year`, "premium"), createText("p", `${formatMoney(quote.monthlyPremium)} a month`, "premium-monthly"), breakdown);
+}
+function updateHouse() {
+    const material = constructionType.value;
+    houseWall.setAttribute("fill", material ? `url(#${material})` : "#fff");
+}
+function createText(tag, text, className = "") {
+    const element = document.createElement(tag);
+    element.textContent = text;
+    element.className = className;
+    return element;
+}
+function sentenceCase(constant) {
+    return constant.charAt(0) + constant.slice(1).toLowerCase();
+}
 function formatMoney(amount) {
     return amount.toLocaleString("en-US", {
         style: "currency",
         currency: "USD",
     });
 }
-loadQuotes().catch(console.error);
+void loadQuotes();
 async function createQuote(request) {
     const response = await fetch(API_URL, {
         method: "POST",
@@ -45,8 +121,7 @@ async function createQuote(request) {
         body: JSON.stringify(request),
     });
     if (!response.ok) {
-        const error = await response.json();
-        throw new Error(error.detail ?? "Failed to create quote");
+        throw new Error(await errorDetail(response));
     }
     return response.json();
 }
@@ -64,15 +139,22 @@ form.addEventListener("submit", async (event) => {
         coverageAmount: Number(data.get("coverageAmount")),
         deductible: Number(data.get("deductible")),
     };
+    formMessage.textContent = "";
     try {
-        await createQuote(request);
-        form.reset();
+        renderEstimate(await createQuote(request));
         await loadQuotes();
     }
     catch (error) {
-        alert(error instanceof Error ? error.message : "Something went wrong");
+        formMessage.textContent = `The quote was not created. ${errorText(error)}`;
     }
 });
+form.addEventListener("reset", () => {
+    formMessage.textContent = "";
+    estimateDetails.replaceChildren(...emptyEstimate);
+    // The fields are cleared only after this event has been dispatched.
+    setTimeout(updateHouse);
+});
+constructionType.addEventListener("change", updateHouse);
 async function acceptQuote(id) {
     await updateQuote(`${API_URL}/${id}/accept`, "POST");
 }
@@ -87,8 +169,7 @@ async function deleteQuote(id) {
 async function updateQuote(url, method) {
     const response = await fetch(url, { method });
     if (!response.ok) {
-        const error = await response.json();
-        throw new Error(error.detail ?? "Operation failed");
+        throw new Error(await errorDetail(response));
     }
     await loadQuotes();
 }
@@ -103,7 +184,7 @@ function createButton(label, action) {
             await action();
         }
         catch (error) {
-            alert(error instanceof Error ? error.message : "Operation failed");
+            listMessage.textContent = `The quote was not changed. ${errorText(error)}`;
         }
         finally {
             button.disabled = false;
@@ -111,7 +192,7 @@ function createButton(label, action) {
     });
     return button;
 }
-const sampleButton = document.querySelector("#sample-btn");
+const sampleButton = getElement("#sample-btn", HTMLButtonElement);
 sampleButton.addEventListener("click", () => {
     const sample = {
         propertyValue: 500000,
@@ -131,4 +212,5 @@ sampleButton.addEventListener("click", () => {
             field.value = String(value);
         }
     }
+    updateHouse();
 });

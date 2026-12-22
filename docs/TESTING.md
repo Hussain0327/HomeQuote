@@ -38,15 +38,40 @@ flowchart TD
 | 1     | `PropertyTest`                | Parameterized, jqwik    | Property validation and boundaries                     |
 | 1     | `CoverageTest`                | Parameterized, jqwik    | Coverage and deductible constraints                    |
 | 1     | `QuoteTest`                   | Parameterized, jqwik    | Lifecycle, expiry boundary, illegal transitions, restore |
-| 1     | `QuoteStatusTest`             | Parameterized           | Display names and terminal states                      |
+| 1     | `QuoteStatusTest`             | Parameterized           | Enum names, display names, and terminal states          |
 | 2     | `PremiumCalculatorTest`       | Parameterized, jqwik    | Every risk factor and boundary, rounding, consistency  |
 | 3     | `QuoteMapperTest`             | Unit, jqwik             | Lossless domain-to-entity round trip                   |
 | 3     | `PostgresQuoteRepositoryTest` | PostgreSQL integration  | CRUD, versioning, stale-update rejection               |
 | 4     | `QuoteServiceTest`            | Mockito                 | Orchestration and exceptions in isolation              |
 | 4     | `QuoteServiceIntegrationTest` | PostgreSQL integration  | Transactions, rollback, expiry, concurrent decisions   |
+| 6     | `QuoteServiceCacheTest`       | Spring and PostgreSQL   | Cache reuse, write eviction, fresh decisions, domain expiry |
+| 6     | `RateLimitFilterTest`         | Servlet mocks           | Burst limit, refill, capacity ceiling, client and path isolation |
 | —     | `HomequoteApplicationTests`   | Spring context          | The application context starts                         |
 
-The full suite has 178 tests.
+The earlier 178-test count predates the 2026-12-22 additions.
+Use the current Maven test summary for the suite total.
+
+### Learning from the 2026-12-22 Java Tests
+
+Read the [Java learning notes](JAVA_LEARNING_2026-12-22.md) alongside the tests.
+
+* `RateLimitFilterTest` has five tests using a directly constructed filter,
+  servlet mocks, and `MutableClock`.
+  Its small bucket makes fractional refill and `Retry-After` easy to calculate.
+  The helper verifies whether the filter chain was reached.
+* `QuoteServiceCacheTest` has six tests using the Spring-managed service.
+  A plain service instance would not exercise annotation-based caching.
+  One test removes database rows after caching a quote, then reads it again
+  to demonstrate cache reuse.
+  Others exercise eviction, current database state for decisions, and expiry.
+* `QuoteStatusTest` now expects the enum constant name from `toString()` and
+  the human-readable label from `getDisplayName()`.
+  It does not test the HTTP JSON representation.
+
+Advancing `MutableClock` tests token refill and quote expiry.
+It does not advance Caffeine's ticker or establish cache TTL behavior.
+The new tests also do not cover concurrent cache loading, concurrent token
+consumption, or eviction timing with an outer transaction.
 
 ### Notable Scenarios
 
@@ -105,12 +130,29 @@ There is no Docker or Testcontainers dependency.
 open target/site/jacoco/index.html            # coverage report
 ```
 
+Focused tests for the latest Java changes:
+
+```bash
+./mvnw test -Dtest=RateLimitFilterTest,QuoteStatusTest
+./mvnw test -Dtest=QuoteServiceCacheTest
+```
+
+The first command needs no database.
+The second clears the `quotes` table through the test profile; confirm it
+targets the isolated test database before running it.
+
+Documentation verification on 2026-12-22 attempted the first command with
+Maven's `-o` option.
+Maven stopped before running tests because the sandbox could not open a lock
+file under `~/.m2/repository/.locks`.
+Cache integration tests and the full coverage gate were not run in that pass.
+
 ## Coverage Targets
 
 The `coverage-check` execution in `pom.xml` fails the build when a package
 falls below its target.
 
-| Package       | Line target | Branch target | Current line | Current branch |
+| Package       | Line target | Branch target | Dec. 19 line | Dec. 19 branch |
 | ------------- | ----------: | ------------: | -----------: | -------------: |
 | `domain`      |         95% |           95% |        98.4% |           100% |
 | `engine`      |        100% |          100% |         100% |           100% |
@@ -118,6 +160,9 @@ falls below its target.
 | `service`     |         95% |           90% |         100% |           100% |
 
 These are project goals, not industry requirements.
+The measured columns are the previously recorded 2026-12-19 snapshot.
+They do not establish coverage for today's working tree.
+The current `pom.xml` has no package coverage rule for `config`.
 
 ## Continuous Integration
 

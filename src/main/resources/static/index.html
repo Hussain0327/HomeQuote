@@ -1,161 +1,154 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>HomeQuote</title>
-    <link rel="stylesheet" href="/styles.css" />
+    <link rel="stylesheet" href="/styles.css">
     <script type="module" src="/app.js"></script>
   </head>
 
   <body>
-    <header>
+    <header class="site-header">
       <h1>HomeQuote</h1>
-      <p>Home Insurance Quoting Platform</p>
+      <p>Price home insurance from the details of the house.</p>
     </header>
 
     <main>
-      <section>
-        <button type="button" id="sample-btn">Fill Sample Data</button>
-        <button type="reset">Reset</button>
-        <button type="submit">Generate Quote</button>
+      <div class="workspace">
+        <form id="quote-form" class="quote-form">
+          <fieldset>
+            <legend>The home</legend>
 
-        <h2>Create Quote</h2>
+            <div class="field">
+              <label for="propertyValue">Property value ($)</label>
+              <input type="number" id="propertyValue" name="propertyValue" min="0.01" step="0.01" required>
+            </div>
 
-        <form id="quote-form">
-          <div class="field">
-            <label for="propertyValue">Property Value ($)</label>
-            <input
-              type="number"
-              id="propertyValue"
-              name="propertyValue"
-              min="0.01"
-              step="0.01"
-              placeholder="500000"
-              required
-            />
+            <div class="field">
+              <label for="constructionType">Construction</label>
+              <select id="constructionType" name="constructionType" required>
+                <option value="">Choose a material</option>
+                <option value="WOOD">Wood</option>
+                <option value="BRICK">Brick</option>
+                <option value="CONCRETE">Concrete</option>
+                <option value="STEEL">Steel</option>
+                <option value="MASONRY">Masonry</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="squareFootage">Square footage</label>
+              <input type="number" id="squareFootage" name="squareFootage" min="1" required>
+            </div>
+
+            <div class="field">
+              <label for="zipCode">ZIP code</label>
+              <input type="text" id="zipCode" name="zipCode" pattern="[0-9]{5}" maxlength="5" inputmode="numeric" title="Five digits" required>
+            </div>
+          </fieldset>
+
+          <fieldset class="fields-three">
+            <legend>Age and history</legend>
+
+            <div class="field">
+              <label for="yearBuilt">Year built</label>
+              <input type="number" id="yearBuilt" name="yearBuilt" min="1" required>
+            </div>
+
+            <div class="field">
+              <label for="roofAge">Roof age (years)</label>
+              <input type="number" id="roofAge" name="roofAge" min="0" required>
+            </div>
+
+            <div class="field">
+              <label for="previousClaims">Previous claims</label>
+              <input type="number" id="previousClaims" name="previousClaims" min="0" max="100" required>
+            </div>
+          </fieldset>
+
+          <fieldset>
+            <legend>Coverage</legend>
+
+            <div class="field">
+              <label for="coverageAmount">Coverage amount ($)</label>
+              <input type="number" id="coverageAmount" name="coverageAmount" min="1" step="0.01" required>
+            </div>
+
+            <div class="field">
+              <label for="deductible">Deductible ($)</label>
+              <input type="number" id="deductible" name="deductible" min="0" step="0.01" required>
+            </div>
+          </fieldset>
+
+          <p id="form-message" class="message" role="alert"></p>
+
+          <div class="form-actions">
+            <button type="submit" class="button-primary">Generate quote</button>
+            <button type="button" id="sample-btn">Fill sample data</button>
+            <button type="reset">Clear</button>
           </div>
-
-          <div class="field">
-            <label for="yearBuilt">Year Built</label>
-            <input
-              type="number"
-              id="yearBuilt"
-              name="yearBuilt"
-              min="1"
-              placeholder="1996"
-              required
-            />
-          </div>
-
-          <div class="field">
-            <label for="squareFootage">Square Footage</label>
-            <input
-              type="number"
-              id="squareFootage"
-              name="squareFootage"
-              min="1"
-              placeholder="2500"
-              required
-            />
-          </div>
-
-          <div class="field">
-            <label for="zipCode">ZIP Code</label>
-            <input
-              type="text"
-              id="zipCode"
-              name="zipCode"
-              pattern="[0-9]{5}"
-              maxlength="5"
-              inputmode="numeric"
-              placeholder="07069"
-              required
-            />
-          </div>
-
-          <div class="field">
-            <label for="constructionType">Construction Type</label>
-            <select id="constructionType" name="constructionType" required>
-              <option value="">Select construction type</option>
-              <option value="WOOD">Wood</option>
-              <option value="BRICK">Brick</option>
-              <option value="CONCRETE">Concrete</option>
-              <option value="STEEL">Steel</option>
-              <option value="MASONRY">Masonry</option>
-            </select>
-          </div>
-
-          <div class="field">
-            <label for="roofAge">Roof Age (Years)</label>
-            <input
-              type="number"
-              id="roofAge"
-              name="roofAge"
-              min="0"
-              placeholder="10"
-              required
-            />
-          </div>
-
-          <div class="field">
-            <label for="previousClaims">Previous Claims</label>
-            <input
-              type="number"
-              id="previousClaims"
-              name="previousClaims"
-              min="0"
-              max="100"
-              placeholder="1"
-              required
-            />
-          </div>
-
-          <div class="field">
-            <label for="coverageAmount">Coverage Amount ($)</label>
-            <input
-              type="number"
-              id="coverageAmount"
-              name="coverageAmount"
-              min="1"
-              step="0.01"
-              placeholder="300000"
-              required
-            />
-          </div>
-
-          <div class="field">
-            <label for="deductible">Deductible ($)</label>
-            <input
-              type="number"
-              id="deductible"
-              name="deductible"
-              min="0"
-              step="0.01"
-              placeholder="2500"
-              required
-            />
-          </div>
-
-          <button type="submit">Generate Quote</button>
         </form>
-      </section>
 
-      <section>
-        <h2>Existing Quotes</h2>
+        <aside class="estimate" aria-label="Quote result">
+          <svg class="house" viewBox="0 0 320 190" aria-hidden="true">
+            <defs>
+              <pattern id="WOOD" width="40" height="9" patternUnits="userSpaceOnUse">
+                <rect width="40" height="9" fill="#f3dfbd" />
+                <path d="M0 8.5h40" stroke="#bd9763" />
+              </pattern>
+              <pattern id="BRICK" width="20" height="14" patternUnits="userSpaceOnUse">
+                <rect width="20" height="14" fill="#c8705a" />
+                <path d="M0 .5h20M0 7.5h20M5.5 0v7M15.5 7v7" stroke="#f0d3ca" />
+              </pattern>
+              <pattern id="CONCRETE" width="60" height="42" patternUnits="userSpaceOnUse">
+                <rect width="60" height="42" fill="#cfd4d3" />
+                <path d="M0 .5h60M.5 0v42" stroke="#a5adab" />
+                <circle cx="10" cy="10" r="1.5" fill="#a5adab" />
+                <circle cx="50" cy="10" r="1.5" fill="#a5adab" />
+              </pattern>
+              <pattern id="STEEL" width="10" height="20" patternUnits="userSpaceOnUse">
+                <rect width="10" height="20" fill="#b4c6d1" />
+                <path d="M.5 0v20" stroke="#7892a1" />
+                <path d="M2.5 0v20" stroke="#dbe6ec" />
+              </pattern>
+              <pattern id="MASONRY" width="48" height="28" patternUnits="userSpaceOnUse">
+                <rect width="48" height="28" fill="#d9d2c3" />
+                <path d="M0 .5h48M0 14.5h48M16.5 0v14M38.5 0v14M8.5 14v14M28.5 14v14" stroke="#9d937f" stroke-width="1.5" />
+              </pattern>
+            </defs>
+            <path d="M212 72V32h20v52z" fill="#5c6f69" />
+            <rect id="house-wall" x="66" y="92" width="188" height="88" fill="#fff" />
+            <path d="M46 96 160 28l114 68z" fill="#14503f" />
+            <path d="M144 180v-54h32v54z" fill="#f0a81c" />
+            <circle cx="169" cy="154" r="2" fill="#1b2b27" />
+            <g fill="#eaf6fc" stroke="#fff" stroke-width="4">
+              <path d="M86 116h36v32H86zM104 116v32M198 116h36v32h-36zM216 116v32" />
+            </g>
+            <path d="M0 181h320" stroke="#14503f" stroke-width="3" />
+          </svg>
+
+          <div id="estimate-details" class="estimate-details" aria-live="polite">
+            <p>Fill in the details and generate a quote to see the premium.</p>
+          </div>
+        </aside>
+      </div>
+
+      <section class="saved" aria-labelledby="saved-heading">
+        <h2 id="saved-heading">Saved quotes</h2>
+        <p id="list-message" class="message" role="alert"></p>
 
         <table>
           <thead>
             <tr>
-              <th>ID</th>
-              <th>Property Value</th>
-              <th>Annual Premium</th>
-              <th>Monthly Premium</th>
-              <th>Status</th>
-              <th>Actions</th>
+              <th scope="col">Home</th>
+              <th scope="col" class="amount">Property value</th>
+              <th scope="col" class="amount">Annual premium</th>
+              <th scope="col" class="amount">Monthly premium</th>
+              <th scope="col">Status</th>
+              <th scope="col">Actions</th>
             </tr>
           </thead>
-
           <tbody id="quotes-table"></tbody>
         </table>
       </section>

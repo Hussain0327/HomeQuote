@@ -2,7 +2,10 @@
 
 HomeQuote is a layered Spring Boot application.
 Business rules live in plain Java classes, and Spring is confined to wiring,
-transactions, and persistence.
+transactions, caching, HTTP handling, and persistence.
+
+For a guided explanation of the latest Java changes, read the
+[caching and rate-limiting learning notes](JAVA_LEARNING_2026-12-22.md).
 
 ## Layers
 
@@ -13,8 +16,10 @@ transactions, and persistence.
 | Repository  | `repository`   | No                | `QuoteRepository` port used by the service   |
 | Persistence | `persistence`  | Yes               | JPA entity, mapping, PostgreSQL adapter      |
 | Service     | `service`      | Yes               | Orchestration and transaction boundaries     |
-| Exception   | `exception`    | No                | Application-level exceptions                 |
-| Config      | `config`       | Yes               | Shared beans such as the `Clock`             |
+| Controller  | `controller`   | Yes               | Quote HTTP endpoints                         |
+| DTO         | `dto`          | Validation annotations | Request validation and response mapping |
+| Exception   | `exception`    | Advice class only | Application exceptions and HTTP error mapping |
+| Config      | `config`       | Yes               | Clock, cache advice, and rate-limit filter   |
 
 Dependencies point inward.
 The service depends on the `QuoteRepository` interface, not on JPA, so the
@@ -45,17 +50,18 @@ flowchart TD
 
 ## Dependency Injection
 
-All wiring uses constructor injection with `final` fields and
-`Objects.requireNonNull` guards.
-There is no field injection.
+Production components use constructor injection with `final` dependencies.
+The service and repository adapter guard dependencies with
+`Objects.requireNonNull`; the filter validates its rate-limit settings.
+Some Spring integration tests use field injection.
 
 | Bean                      | Declared by       | Injected into                          |
 | ------------------------- | ----------------- | -------------------------------------- |
-| `QuoteService`            | `@Service`        | Future REST controllers                |
+| `QuoteService`            | `@Service`        | `QuoteController`                      |
 | `PremiumCalculator`       | `@Component`      | `QuoteService`                         |
 | `PostgresQuoteRepository` | `@Repository`     | `QuoteService` (as `QuoteRepository`)  |
 | `JpaQuoteRepository`      | Spring Data       | `PostgresQuoteRepository`              |
-| `Clock`                   | `ClockConfig`     | `QuoteService`, `PostgresQuoteRepository` |
+| `Clock`                   | `ClockConfig`     | Service, repository adapter, rate-limit filter |
 
 `PostgresQuoteRepository` is marked `@Primary` so it wins if another
 `QuoteRepository` implementation is added later.
@@ -76,7 +82,7 @@ repository.
 | Operation     | Steps                                                        |
 | ------------- | ------------------------------------------------------------ |
 | `createQuote` | Build draft → price with `PremiumCalculator` → `generate` → save |
-| `getQuote`    | Load by ID or throw `QuoteNotFoundException`                 |
+| `getQuote`    | Check cache through proxy; on miss, load by ID or throw      |
 | `listQuotes`  | Load all quotes                                              |
 | `acceptQuote` | Load → `accept` (domain enforces rules) → save               |
 | `rejectQuote` | Load → `reject` (domain enforces rules) → save               |
@@ -89,7 +95,8 @@ transitions.
 ## Transaction Management
 
 - `QuoteService` is annotated `@Transactional(readOnly = true)` at class
-  level, so reads run in read-only transactions.
+  level, so repository reads run in read-only transactions.
+  A proxied `getQuote` cache hit skips the method and its transaction advice.
 - Each write method is annotated `@Transactional` and runs as one read-write
   transaction.
 - Repository transactions join the service transaction because the default
@@ -103,6 +110,30 @@ transitions.
 
 `spring.jpa.open-in-view` is disabled, so no transaction or session leaks into
 the web layer.
+
+## Quote Cache and Request Rate Limit
+
+`CacheConfig` enables caching around `QuoteService`.
+`getQuote` caches by UUID in `quotes`, with synchronized loading per key.
+The configured Caffeine cache holds up to 1,000 entries with a ten-minute
+write-based expiry.
+`listQuotes` is uncached.
+Successful accept, reject, and delete calls evict the affected UUID.
+Internal calls to `getQuote` bypass the proxy and read the repository.
+
+Cache advice wraps transaction advice so eviction follows commit when the
+service boundary owns the transaction.
+An existing outer transaction can commit later; this ordering alone does not
+provide after-commit eviction for that case.
+Cached quotes are shared mutable objects and must be treated as read-only.
+
+`RateLimitFilter` runs before controllers for servlet paths under `/api/`.
+Each remote IP gets a token bucket with capacity 20 and refill rate 5 per second.
+Exhausted buckets produce HTTP 429 with `Retry-After` and a problem JSON body.
+The filter stops the chain, so these requests never reach the quote cache.
+Bucket state is synchronized per client and stored in a separate Caffeine
+cache, bounded to 10,000 clients with idle expiry.
+Both caches live in one JVM and are lost on restart.
 
 ## Persistence
 
@@ -147,6 +178,10 @@ Hibernate then raises a stale-state error, which Spring translates into
 | `OptimisticLockingFailureException`| A concurrent update changed the quote first     |
 | `DataIntegrityViolationException`  | A database constraint rejects the data          |
 
-All are unchecked, so each one rolls back its transaction.
-Mapping them to HTTP responses is planned for the REST API phase, using
-`@RestControllerAdvice`.
+All are unchecked, so each one rolls back its transaction when raised there.
+`GlobalExceptionHandler` uses `@RestControllerAdvice` to map missing quotes to
+404, lifecycle and optimistic-lock conflicts to 409, and illegal arguments to
+422.
+Request validation, unreadable JSON, and parameter type errors map to 400.
+It does not declare handlers for every exception in the table.
+Rate-limit responses are written directly by the filter.

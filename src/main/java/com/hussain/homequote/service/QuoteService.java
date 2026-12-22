@@ -11,6 +11,8 @@ import java.time.Clock;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -55,10 +57,14 @@ public class QuoteService {
   }
 
   /**
-   * Returns the quote with the given ID.
+   * Returns the quote with the given ID, possibly from the cache.
+   *
+   * <p>The returned quote may be shared between callers, so treat it as read-only. Calls from
+   * within this class bypass the cache and always read the current state.
    *
    * @throws QuoteNotFoundException if no such quote exists
    */
+  @Cacheable(cacheNames = "quotes", key = "#id", sync = true)
   public Quote getQuote(UUID id) {
     return quoteRepository.findById(id).orElseThrow(() -> new QuoteNotFoundException(id));
   }
@@ -74,6 +80,7 @@ public class QuoteService {
    * @throws QuoteNotFoundException if no such quote exists
    * @throws IllegalStateException if the quote is not generated or has expired
    */
+  @CacheEvict(cacheNames = "quotes", key = "#id")
   @Transactional
   public Quote acceptQuote(UUID id) {
     Quote quote = getQuote(id);
@@ -87,6 +94,7 @@ public class QuoteService {
    * @throws QuoteNotFoundException if no such quote exists
    * @throws IllegalStateException if the quote is not generated or has expired
    */
+  @CacheEvict(cacheNames = "quotes", key = "#id")
   @Transactional
   public Quote rejectQuote(UUID id) {
     Quote quote = getQuote(id);
@@ -99,6 +107,7 @@ public class QuoteService {
    *
    * @throws QuoteNotFoundException if no such quote exists
    */
+  @CacheEvict(cacheNames = "quotes", key = "#id")
   @Transactional
   public void deleteQuote(UUID id) {
     if (!quoteRepository.deleteById(id)) {

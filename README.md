@@ -13,8 +13,15 @@ PostgreSQL with optimistic locking.
 | [Testing](docs/TESTING.md)                 | Strategy, test inventory, database setup, CI      |
 | [Progress](docs/PROGRESS.md)               | Phase status, decisions, known issues, next steps |
 
+Start with [Java learning notes: caching and rate limiting][java-learning]
+for the 2026-12-22 changes, worked examples, and tests to study.
+
+[java-learning]: docs/JAVA_LEARNING_2026-12-22.md
+
 ## Features
 
+- Web dashboard for creating, accepting, rejecting, and deleting quotes
+- REST API with request validation and problem-details error responses
 - Risk-based insurance premium calculations
 - Property and coverage validation
 - Quote lifecycle management with automatic 30-day expiration
@@ -23,6 +30,8 @@ PostgreSQL with optimistic locking.
 - Optimistic locking to reject conflicting concurrent updates
 - Transactional service layer with explicit not-found and lifecycle errors
 - Injectable `Clock` for deterministic time-based behavior
+- Caffeine quote caching with eviction after successful service writes
+- Per-client-IP token-bucket rate limiting for API requests
 - Parameterized, property-based, mock-based, and database integration tests
 - Enforced per-package coverage targets and GitHub Actions CI
 
@@ -33,9 +42,11 @@ PostgreSQL with optimistic locking.
 | Language               | Java 21                    |
 | Framework              | Spring Boot 4.2.1          |
 | Build Tool             | Maven (wrapper included)   |
+| Frontend               | TypeScript, HTML, CSS      |
 | Database               | PostgreSQL                 |
 | Persistence            | Spring Data JPA, Hibernate |
 | Migrations             | Flyway                     |
+| Caching                | Spring Cache, Caffeine     |
 | Unit Testing           | JUnit Jupiter, AssertJ     |
 | Mocking                | Mockito                    |
 | Property-Based Testing | jqwik                      |
@@ -52,7 +63,10 @@ See [Architecture](docs/ARCHITECTURE.md) for details.
 
 ```mermaid
 flowchart LR
-    S[QuoteService] --> E[PremiumCalculator]
+    UI[Dashboard] --> F[RateLimitFilter]
+    F --> C[QuoteController]
+    C --> S[QuoteService]
+    S --> E[PremiumCalculator]
     S --> D[Quote domain]
     S --> R[QuoteRepository]
     R -.implemented by.-> P[PostgresQuoteRepository]
@@ -68,30 +82,37 @@ HomeQuote/
 ├── .github/workflows/ci.yml
 ├── docs/
 │   ├── ARCHITECTURE.md
+│   ├── JAVA_LEARNING_2026-12-22.md
 │   ├── PROGRESS.md
 │   └── TESTING.md
 ├── src/
 │   ├── main/
 │   │   ├── java/com/hussain/homequote/
 │   │   │   ├── HomequoteApplication.java
-│   │   │   ├── config/        ClockConfig
+│   │   │   ├── config/        ClockConfig, CacheConfig, RateLimitFilter
+│   │   │   ├── controller/    QuoteController
+│   │   │   ├── dto/           QuoteRequest, QuoteResponse
 │   │   │   ├── domain/        ConstructionType, Coverage, Property, Quote, QuoteStatus
 │   │   │   ├── engine/        PremiumCalculator, RiskFactor
-│   │   │   ├── exception/     QuoteNotFoundException
+│   │   │   ├── exception/     QuoteNotFoundException, GlobalExceptionHandler
 │   │   │   ├── persistence/   JpaQuoteRepository, PostgresQuoteRepository,
 │   │   │   │                  QuoteEntity, QuoteMapper
 │   │   │   ├── repository/    QuoteRepository
 │   │   │   └── service/       QuoteService
-│   │   └── resources/
-│   │       ├── application.yaml
-│   │       └── db/migration/V1__create_quotes_table.sql
+│   │   ├── resources/
+│   │   │   ├── application.yaml
+│   │   │   ├── db/migration/V1__create_quotes_table.sql
+│   │   │   └── static/        index.html, styles.css, app.js (compiled)
+│   │   └── typescript/app.ts
 │   └── test/
 │       ├── java/com/hussain/homequote/
-│       │   ├── domain/  engine/  persistence/  service/  testsupport/
+│       │   ├── config/  domain/  engine/  persistence/  service/  testsupport/
 │       └── resources/application-test.yml
 ├── mvnw
+├── package.json
 ├── pom.xml
-└── README.md
+├── README.md
+└── tsconfig.json
 ```
 
 ## Domain Model
@@ -202,6 +223,46 @@ Intermediate risk multipliers retain their precision.
 | Annual Premium  | $1,474.88 |
 | Monthly Premium | $122.91   |
 
+## REST API
+
+| Method   | Path                      | Action                             |
+| -------- | ------------------------- | ---------------------------------- |
+| `POST`   | `/api/quotes`             | Price and save a quote             |
+| `GET`    | `/api/quotes`             | List all quotes                    |
+| `GET`    | `/api/quotes/{id}`        | Get one quote                      |
+| `POST`   | `/api/quotes/{id}/accept` | Accept a generated, unexpired quote |
+| `POST`   | `/api/quotes/{id}/reject` | Reject a generated, unexpired quote |
+| `DELETE` | `/api/quotes/{id}`        | Delete a quote                     |
+
+```bash
+curl -X POST http://localhost:8080/api/quotes \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "propertyValue": 500000,
+    "yearBuilt": 1996,
+    "squareFootage": 2500,
+    "zipCode": "07060",
+    "constructionType": "BRICK",
+    "roofAge": 10,
+    "previousClaims": 1,
+    "coverageAmount": 300000,
+    "deductible": 2500
+  }'
+```
+
+### Rate Limiting and Caching
+
+Each client IP can burst 20 API requests, then gets 5 more per second.
+Requests over the limit receive HTTP 429 with a `Retry-After` header.
+Single-quote reads are cached for up to 10 minutes and evicted when the quote
+is accepted, rejected, or deleted through the service.
+
+Change these settings in `application.yaml` under `homequote.rate-limit` and
+`spring.cache`.
+Both features keep their state in memory, so instances do not share it.
+Behind a reverse proxy, configure trusted forwarded headers first; otherwise
+all clients share the proxy's limit.
+
 ## Getting Started
 
 ### Prerequisites
@@ -209,6 +270,7 @@ Intermediate risk multipliers retain their precision.
 - Java 21
 - PostgreSQL 15 or later, running locally (for example, Postgres.app)
 - Git
+- Node.js and npm, only to change the dashboard TypeScript
 
 The Maven Wrapper is included in the repository.
 
@@ -252,7 +314,17 @@ Override them with environment variables when needed.
 ./mvnw spring-boot:run
 ```
 
-The application runs on `http://localhost:8080`.
+Open `http://localhost:8080` to use the dashboard.
+
+### Change the Dashboard
+
+The compiled `app.js` is committed, so running the application needs no Node.js.
+After editing `src/main/typescript/app.ts`, recompile it:
+
+```bash
+npm ci
+npx tsc
+```
 
 ### Health Check
 
@@ -323,10 +395,15 @@ The build fails if a package falls below its coverage target.
 - [x] Repository interfaces
 - [ ] In-memory persistence
 - [x] Service layer
-- [ ] REST API endpoints
-- [ ] Request and response DTOs
-- [ ] Global exception handling
+- [x] REST API endpoints
+- [x] Request and response DTOs
+- [x] Global exception handling
 - [ ] API documentation with OpenAPI
+
+### Frontend
+
+- [x] TypeScript quote dashboard
+- [x] Responsive layout
 
 ### Database and Security
 
@@ -344,7 +421,8 @@ The build fails if a package falls below its coverage target.
 
 - [ ] API gateway
 - [ ] Reverse proxy and request routing
-- [ ] Token bucket rate limiting
+- [x] Token bucket rate limiting (in memory, per client IP)
+- [x] In-memory quote caching
 - [ ] Redis caching
 - [ ] Load balancing
 - [ ] Circuit breakers

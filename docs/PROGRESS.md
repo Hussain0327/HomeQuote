@@ -1,6 +1,6 @@
 # Progress
 
-Last updated: 2026-12-19.
+Last updated: 2026-12-22 (Java backend).
 
 ## Summary
 
@@ -11,11 +11,30 @@ Last updated: 2026-12-19.
 | 3     | PostgreSQL persistence                  | Done        |
 | 4     | Service layer and transactions          | Done        |
 | —     | Testing, coverage, and CI               | Done        |
-| 5     | REST API                                | Next        |
+| 5     | REST API, DTOs, and HTTP error handling  | Implemented |
+| 6     | In-memory caching and rate limiting     | Working tree |
 
-All 178 tests pass locally with `./mvnw clean verify`, and every coverage
-target is met.
-The CI workflow has not run on GitHub yet.
+The previously recorded 178-test and coverage results are from 2026-12-19.
+They are not verification of the latest changes.
+See [Testing](TESTING.md) for the current inventory and verification limits.
+Remote CI status was not checked during this documentation update.
+
+## Java Learning Update: 2026-12-22
+
+The [learning guide](JAVA_LEARNING_2026-12-22.md) walks through today's
+uncommitted Java changes with request traces, token arithmetic, and test lessons.
+
+* `CacheConfig` enables caching and orders it around transaction advice.
+* `QuoteService.getQuote` caches by UUID; accept, reject, and delete evict.
+  Internal service reads bypass caching when deciding lifecycle changes.
+* `RateLimitFilter` uses synchronized token buckets per remote IP.
+  API requests over the limit get HTTP 429 and `Retry-After`.
+* Five filter tests and six cache tests exercise the new behavior.
+* `QuoteStatusTest` now distinguishes enum constant names from display labels.
+
+The central lessons are proxy interception, transaction boundaries, shared
+mutable objects, per-object synchronization, and separate clock/ticker roles.
+Both caches remain local to one process; Redis is still future work.
 
 ## Phase 1: Domain Model
 
@@ -82,9 +101,13 @@ See [Testing](TESTING.md) for the inventory and coverage numbers.
   Coverage below $1.00 rounds the base premium to $0.00, and `createQuote`
   then fails because premiums must be positive.
   A minimum coverage amount would remove the edge case.
-- **No HTTP error mapping yet.**
-  Exceptions propagate unmapped until the REST layer adds
-  `@RestControllerAdvice`.
+- **Cache consistency has boundaries.**
+  Direct repository writes bypass eviction, and outer transactions can commit
+  after service-level eviction.
+  Cached objects are shared and must be treated as read-only.
+- **Rate limits are local to one process and observed IP.**
+  Multiple instances do not share buckets; clients behind a common address
+  may share one limit.
 - **`InMemoryQuoteRepository` is an empty stub.**
   Either implement it or delete it.
 - **The concurrency test usually resolves by ordering.**
@@ -95,12 +118,13 @@ See [Testing](TESTING.md) for the inventory and coverage numbers.
 
 ## Next Steps
 
-1. Push and confirm the CI workflow passes on GitHub.
-2. Phase 5: REST controllers, request and response DTOs, and bean validation.
-3. Global exception handling that maps exceptions to 404, 409, and 422
-   responses.
-4. OpenAPI documentation.
-5. Spring Security and quote ownership.
+1. Run the focused Java tests and full coverage gate in a writable Maven
+   environment with the isolated PostgreSQL test database.
+1. Add coverage for cache TTL, concurrent requests, and outer-transaction
+   cache behavior.
+1. Add OpenAPI documentation.
+1. Add Spring Security and quote ownership.
+1. Evaluate shared caching and rate-limit state before using multiple instances.
 
 ## Commit History
 
@@ -114,4 +138,6 @@ See [Testing](TESTING.md) for the inventory and coverage numbers.
 | 2026-12-19 | `eb2df47` | Spring Data JPA, PostgreSQL, and Flyway               |
 | 2026-12-19 | `5e1e983` | `quotes` table with constraints and indexes           |
 | 2026-12-19 | `b2ddedd` | PostgreSQL persistence with optimistic locking        |
-| —          | pending   | Service layer, Clock injection, tests, coverage, CI, docs |
+| 2026-12-19 | `fbc7f84` | Service layer, Clock injection, tests, coverage, CI, docs |
+| 2026-12-20 | `bad5192` | Java REST API, DTOs, and global exception handling     |
+| 2026-12-22 | uncommitted | Java quote cache, rate-limit filter, and tests      |

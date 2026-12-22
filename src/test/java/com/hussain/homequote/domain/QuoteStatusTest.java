@@ -17,7 +17,8 @@ class QuoteStatusTest {
   })
   void describesEachStatus(QuoteStatus status, String displayName, boolean terminal) {
     assertEquals(displayName, status.getDisplayName());
-    assertEquals(displayName, status.toString());
+    // The JSON API writes enums with toString, and the dashboard expects the constant names.
+    assertEquals(status.name(), status.toString());
     assertEquals(terminal, status.isTerminal());
   }
 }
